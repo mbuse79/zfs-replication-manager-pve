@@ -15,6 +15,15 @@
         var colors = {OK:'#168347',WARNING:'#a96000',CRITICAL:'#bf2626',UNKNOWN:'#667085'};
         return '<span style="font-weight:600;color:' + (colors[v] || '#667085') + '">' + safe(v || 'UNKNOWN') + '</span>';
     };
+    var observationIsKnown = function(r) {
+        var o=r.observation||{}, a=r.alarms||{};
+        return o.cadence_verified===true&&o.stale===false&&o.busy===false&&
+            ['OK','WARNING','CRITICAL'].indexOf(r.status)>=0&&
+            Array.isArray(r.inventory_errors)&&r.inventory_errors.length===0&&
+            Array.isArray(r.external_inventory_errors)&&r.external_inventory_errors.length===0&&
+            a.available===true&&a.background_fresh===true&&a.overflow===false&&
+            Array.isArray(a.incidents)&&!a.incidents.some(function(row){return !row||row.active&&row.kind==='collector';});
+    };
     var store = function (fields) { return Ext.create('Ext.data.Store', {fields: fields, data: []}); };
     var externalJobs = store(['id','engine','origin','source_node','source','target_node','target',
         'guest','vmid','state','schedule','last_success','next_run','next_run_display','success_evidence']);
@@ -642,7 +651,7 @@
                         return;
                     }
                     p.zrmLastReport=r;
-                    var observation=r.observation||{}, observationKnown=observation.cadence_verified===true&&!observation.stale;
+                    var observation=r.observation||{}, observationKnown=observationIsKnown(r);
                     var integration=r.integration_monitor||{}, units=integration.units||{};
                     var labels={ok:t('Checked','Geprüft'),package_busy:t('Waiting for package management','Wartet auf Paketverwaltung'),
                         package_unconfigured:t('Waiting for package configuration','Wartet auf Paketkonfiguration'),
@@ -710,20 +719,21 @@
                     if(gaps.length){issues.push(t('Inventory is incomplete. See check details.','Das Inventar ist unvollständig. Siehe Prüfdetails.'));}
                     if(externalGaps.length){issues.push(t('External replication evidence is incomplete.',
                         'Die Nachweise zu externen Replikationen sind unvollständig.'));}
+                    if(a.overflow){issues.push(t('Alert inventory overflow.','Alarminventar überschreitet das Limit.'));}
                     if(!a.available){issues.push(t('Alert data is unavailable.','Alarmdaten sind nicht verfügbar.'));}
                     else if(!a.background_fresh){issues.push(t('The background check has not been confirmed recently.','Die Hintergrundprüfung wurde zuletzt nicht bestätigt.'));}
-                    if(r.status==='UNKNOWN'&&!issues.length&&total){
+                    if(!observationKnown&&!issues.length){
                         issues.push(t('A current replication status could not be verified. See check details.','Ein aktueller Replikationsstatus konnte nicht bestätigt werden. Siehe Prüfdetails.'));
                     }
                     p.down('#zrm-summary').update('<h2>'+safe(nodename)+'</h2><p>'+
                         t('Observation recorded: ','Beobachtungsstand vom: ')+observed+(observation.cached?' · '+t('cached','zwischengespeichert'):'')+'</p>'+
                         (jobCountKnown&&!total?'<p><b>'+t('No replication configured yet','Noch keine Replikation eingerichtet')+'</b></p>':'')+
                         '<p>'+t('Managed by ZFS RM: ','Von ZFS RM verwaltet: ')+(jobCountKnown?safe(managedCount):safe(unknownValue))+' · '+
-                        t('External jobs detected: ','Erkannte externe Aufträge: ')+(jobCountKnown||externalCount?safe(externalCount):safe(unknownValue))+' · '+
+                        t('External jobs detected: ','Erkannte externe Aufträge: ')+(jobCountKnown?safe(externalCount):safe(unknownValue))+' · '+
                         t('Guests with confirmed backup: ','Gäste mit belegtem Sicherungsstand: ')+
-                        (gaps.length||externalGaps.length?safe(unknownValue):safe(guests.filter(function(g){return g.confirmed;}).length))+'</p>'+
+                        (!observationKnown||gaps.length||externalGaps.length?safe(unknownValue):safe(guests.filter(function(g){return g.confirmed;}).length))+'</p>'+
                         '<p>'+t('Active alerts: ','Aktive Alarme: ')+
-                            (a.available&&!gaps.length&&a.background_fresh?safe(a.active):t('Unknown','Unbekannt'))+'</p>'+
+                            (observationKnown?safe(a.active):t('Unknown','Unbekannt'))+'</p>'+
                         (issues.length?'<ul><li>'+issues.map(safe).join('</li><li>')+'</li></ul>':''));
                     p.down('#zrm-create-from-overview').setVisible(jobCountKnown&&!total&&!gaps.length&&Proxmox.UserName==='root@pam');
                     p.down('#zrm-foot').update(safe(t('Observed at ','Erfasst am '))+observed);
