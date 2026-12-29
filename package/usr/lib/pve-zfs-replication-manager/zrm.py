@@ -18,8 +18,12 @@ LIMIT = 8 * 1024 * 1024
 DATASET = re.compile(r'[A-Za-z][A-Za-z0-9_.:-]*(?:/[A-Za-z0-9_.:-]+)*\Z')
 UNIT = re.compile(r'[A-Za-z0-9_.@:-]+\.service\Z')
 
-def capture(argv, timeout=5):
+SNAPSHOT_INVENTORY_COMMAND=['/usr/sbin/zfs','list','-H','-p','-t','snapshot','-o','name,guid,creation']
+MAX_SNAPSHOT_ROWS=200_000
+def inventory_timeout(argv):return 25 if argv==SNAPSHOT_INVENTORY_COMMAND else 5
+def capture(argv, timeout=None):
     """Bound runtime and output while reading; never use a shell or user environment."""
+    timeout=inventory_timeout(argv) if timeout is None else timeout
     with subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=ENV) as proc:
         sel = selectors.DefaultSelector()
         sel.register(proc.stdout, selectors.EVENT_READ)
@@ -70,8 +74,12 @@ def parse_datasets(raw):
 
 def parse_snapshots(raw):
     out = {}
-    for line in raw.splitlines():
+    seen=set()
+    for i,line in enumerate(raw.splitlines(),1):
+        if i>MAX_SNAPSHOT_ROWS or len(line)>4096:raise ValueError('snapshot inventory row/line limit')
         name, guid, created = line.split('\t')
+        if name in seen:raise ValueError('duplicate snapshot identity')
+        seen.add(name)
         dataset, snap = name.split('@', 1)
         dataset_name(dataset)
         if not snap: raise ValueError('invalid snapshot')
@@ -190,7 +198,7 @@ def collect(config='/etc/pve-zfs-replication-manager/jobs.json',runner=capture,a
         try:return parser(runner(argv))
         except (OSError,ValueError,subprocess.SubprocessError):errors.append(label);return default
     datasets=read('datasets',['/usr/sbin/zfs','list','-H','-p','-t','filesystem,volume','-o','name,guid,used,available,quota,reservation,receive_resume_token'],parse_datasets,{})
-    snapshots=read('snapshots',['/usr/sbin/zfs','list','-H','-p','-t','snapshot','-o','name,guid,creation'],parse_snapshots,{})
+    snapshots=read('snapshots',SNAPSHOT_INVENTORY_COMMAND,parse_snapshots,{})
     pools=read('pools',['/usr/sbin/zpool','list','-H','-p','-o','name,size,allocated,free,health'],lambda s:parse_pool_lines(s.splitlines()),[])
     try:jobs=load_jobs(config)
     except (OSError,ValueError,KeyError,TypeError):errors.append('jobs-config');jobs=[]

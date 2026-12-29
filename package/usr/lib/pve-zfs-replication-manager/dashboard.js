@@ -642,6 +642,7 @@
                         return;
                     }
                     p.zrmLastReport=r;
+                    var observation=r.observation||{}, observationKnown=observation.cadence_verified===true&&!observation.stale;
                     var integration=r.integration_monitor||{}, units=integration.units||{};
                     var labels={ok:t('Checked','Geprüft'),package_busy:t('Waiting for package management','Wartet auf Paketverwaltung'),
                         package_unconfigured:t('Waiting for package configuration','Wartet auf Paketkonfiguration'),
@@ -672,7 +673,7 @@
                         ' · '+t('Local LXC jobs with GUID-validated incremental runs and explicit systemd schedules. Restore into a new isolated single-root LXC is available.','Lokale LXC-Jobs mit GUID-geprüften Folgeläufen und ausdrücklich freigegebenen systemd-Zeitplänen. Restore als neuer isolierter Einzel-Root-LXC verfügbar.')+'</p>');
                     p.down('#zrm-own-engine').update('<p><b>Bashclub-zsync</b> · '+(engine&&engine.ready?t('isolated payload SHA256 verified','isolierter Payload per SHA256 bestätigt'):t('not installed or checksum unverified','nicht installiert oder Prüfsumme unbestätigt'))+' · '+safe(engine&&engine.commit||'—')+'</p>');
                     p.down('#zrm-install-engine').setDisabled(!!(engine&&engine.ready));
-                    p.down('#zrm-run-job').setDisabled(!(engine&&engine.ready&&Proxmox.UserName==='root@pam'));
+                    p.down('#zrm-run-job').setDisabled(!observationKnown||!(engine&&engine.ready&&Proxmox.UserName==='root@pam'));
                     guestInventory.loadData(r.guests || []);
                     guestChoices.loadData((r.guests || []).map(function(g){return {id:g.id,label:(g.kind==='lxc'?'CT ':'VM ')+g.vmid+' · '+g.name};}));
                     poolChoices.loadData(r.pools || []);
@@ -689,13 +690,13 @@
                     p.down('#zrm-alerts').setTitle(t('Alerts','Alarme')+(a.available&&a.background_fresh&&!(r.inventory_errors||[]).length?' ('+a.unacknowledged+')':
                         ' · '+t('Unknown','Unbekannt')));
                     p.down('#zrm-rule-kind').getStore().loadData([{value:'*',label:t('All events (default)','Alle Ereignisse (Standard)')}].concat((a.rule_kinds||[]).map(function(k){return {value:k,label:k};})));
-                    p.down('#zrm-monitor-state').update('<h3>'+t('Local alarm monitoring','Lokale Alarmüberwachung')+'</h3><p>'+t('Background check every 5 minutes. Last background check: ','Hintergrundprüfung alle 5 Minuten. Letzte Hintergrundprüfung: ')+date(a.last_background)+' · '+(a.background_fresh?'OK':'UNKNOWN')+'</p><p>'+safe(a.error||'')+'</p>');
+                    p.down('#zrm-monitor-state').update('<h3>'+t('Local alarm monitoring','Lokale Alarmüberwachung')+'</h3><p>'+t('Background interval: ','Hintergrundintervall: ')+(observation.interval_seconds?safe(observation.interval_seconds/60)+' min':safe(unknownValue))+' · '+t('Last background check: ','Letzte Hintergrundprüfung: ')+date(a.last_background)+' · '+(a.background_fresh?'OK':'UNKNOWN')+'</p><p>'+safe(a.error||'')+'</p>');
                     var managedCount=(r.management.jobs||[]).length;
                     var externalCount=externalJobs.getCount();
                     var total=managedCount+externalCount;
                     var gaps=r.inventory_errors||[];
                     var externalGaps=r.external_inventory_errors||[];
-                    var jobCountKnown=gaps.indexOf('jobs-config')<0&&!externalGaps.length;
+                    var jobCountKnown=observationKnown&&gaps.indexOf('jobs-config')<0&&!externalGaps.length;
                     var guestGrid=p.down('#zrm-overview-guests');
                     var guests=guestStates(r);
                     guestGrid.setVisible(guests.length>0||!gaps.length);
@@ -703,7 +704,7 @@
                     p.down('#zrm-external-overview').setVisible(externalCount>0);
                     guestGrid.setTitle(t('Guests on this node','Gäste auf diesem Knoten'));
                     var observed=safe(new Date(r.observed_at).toLocaleString(de?'de-DE':'en-GB'));
-                    var issues=[], observation=r.observation||{};
+                    var issues=[];
                     if(observation.stale){issues.push(t('Observation is stale.','Der Beobachtungsstand ist veraltet.'));}
                     if(observation.busy){issues.push(t('A new observation is running.','Eine neue Erhebung läuft.'));}
                     if(gaps.length){issues.push(t('Inventory is incomplete. See check details.','Das Inventar ist unvollständig. Siehe Prüfdetails.'));}
@@ -717,7 +718,7 @@
                     p.down('#zrm-summary').update('<h2>'+safe(nodename)+'</h2><p>'+
                         t('Observation recorded: ','Beobachtungsstand vom: ')+observed+(observation.cached?' · '+t('cached','zwischengespeichert'):'')+'</p>'+
                         (jobCountKnown&&!total?'<p><b>'+t('No replication configured yet','Noch keine Replikation eingerichtet')+'</b></p>':'')+
-                        '<p>'+t('Managed by ZFS RM: ','Von ZFS RM verwaltet: ')+safe(managedCount)+' · '+
+                        '<p>'+t('Managed by ZFS RM: ','Von ZFS RM verwaltet: ')+(jobCountKnown?safe(managedCount):safe(unknownValue))+' · '+
                         t('External jobs detected: ','Erkannte externe Aufträge: ')+(jobCountKnown||externalCount?safe(externalCount):safe(unknownValue))+' · '+
                         t('Guests with confirmed backup: ','Gäste mit belegtem Sicherungsstand: ')+
                         (gaps.length||externalGaps.length?safe(unknownValue):safe(guests.filter(function(g){return g.confirmed;}).length))+'</p>'+

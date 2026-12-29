@@ -1,5 +1,5 @@
 Package: pve-zfs-replication-manager
-Version: 0.9.2-rc1
+Version: 0.9.2-rc2
 Architecture: all
 Section: admin
 Priority: optional
