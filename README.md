@@ -1,5 +1,9 @@
 # pve-zfs-replication-manager 0.9.0-rc6 · source-first read-only Preview
 
+> **Installable read-only CLI previews:** [Replication Manager 0.9.0-rc6](https://github.com/mbuse79/zfs-replication-manager-pve/releases/tag/preview-0.9.0-rc6) · [ZFS Manager 1.2.1-rc6](https://github.com/mbuse79/zfs-manager-pve/releases/tag/preview-1.2.1-rc6). Installable DEBs, signed review metadata and complete corresponding source are linked from each release. Fresh installation/removal tested on clean, non-production PVE 9.3.1; not a legacy upgrade or full GUI release. No automatic schedules, active write/replication/restore capability.
+>
+> **Deutsch:** Installierbare Nur-Lese-Kommandozeilen-Vorschauen für frische PVE-9.3.1-Testsysteme. Keine Aktualisierung bestehender Installationen, keine GUI-Integration, keine automatischen Jobs und keine Schreib-/Replikations-/Restore-Freigabe. [Feedback / Issues](https://github.com/mbuse79/zfs-replication-manager-pve/issues).
+
 Project idea, requirements and leadership: Matthias Buse. OpenAI Codex and Tüftel assisted software development. Existing copyright, AGPL-3.0-only and third-party licenses remain; see LICENSE, copyright, THIRD_PARTY_NOTICES.md, NOTICE-SUPPLEMENT.md, PROVENANCE.md and NORMAL-CURRENT-SCOPE.md. This local source snapshot is exact, with a new Git identity; unavailable historical private ancestry is not invented.
 
 ## What is actually implemented/tested
