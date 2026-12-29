@@ -1,5 +1,9 @@
 # pve-zfs-replication-manager 0.9.0-rc6 · source-first read-only Preview
 
+> **New: signed functional previews** — [ZFS Manager 1.2.2-rc1](https://github.com/mbuse79/zfs-manager-pve/releases/tag/functional-preview-1.2.2-rc1) · [Replication Manager 0.9.1-rc1](https://github.com/mbuse79/zfs-replication-manager-pve/releases/tag/functional-preview-0.9.1-rc1). Standalone clean PVE 9.3.1 test systems only; inactive by default, explicit signed local opt-in. No cluster/production use or legacy upgrade.
+
+> **Neu: signierte Funktionsvorschauen** — [ZFS Manager 1.2.2-rc1](https://github.com/mbuse79/zfs-manager-pve/releases/tag/functional-preview-1.2.2-rc1) · [Replication Manager 0.9.1-rc1](https://github.com/mbuse79/zfs-replication-manager-pve/releases/tag/functional-preview-0.9.1-rc1). Nur eigenständige, saubere PVE-9.3.1-Testsysteme; standardmäßig inaktiv, ausdrücklich signierte lokale Freigabe. Kein Cluster-/Produktiveinsatz oder Upgrade von Altversionen.
+
 > **Installable read-only CLI previews:** [Replication Manager 0.9.0-rc6](https://github.com/mbuse79/zfs-replication-manager-pve/releases/tag/preview-0.9.0-rc6) · [ZFS Manager 1.2.1-rc6](https://github.com/mbuse79/zfs-manager-pve/releases/tag/preview-1.2.1-rc6). Installable DEBs, signed review metadata and complete corresponding source are linked from each release. Fresh installation/removal tested on clean, non-production PVE 9.3.1; not a legacy upgrade or full GUI release. No automatic schedules, active write/replication/restore capability.
 >
 > **Deutsch:** Installierbare Nur-Lese-Kommandozeilen-Vorschauen für frische PVE-9.3.1-Testsysteme. Keine Aktualisierung bestehender Installationen, keine GUI-Integration, keine automatischen Jobs und keine Schreib-/Replikations-/Restore-Freigabe. [Feedback / Issues](https://github.com/mbuse79/zfs-replication-manager-pve/issues).
