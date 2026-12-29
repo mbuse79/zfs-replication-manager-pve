@@ -1,0 +1,14 @@
+{
+  "repository": "https://github.com/mbuse79/zfs-manager-pve",
+  "commit": "f286c2ef920cfacbdfabc1015c37ee098115cb45",
+  "license": "AGPL-3.0-only",
+  "sources": {
+    "src/zfsm_capacity.py": "70e75857a45276464f98ba6e9f7448135869348afc0dfd4811c61abedf707467",
+    "src/patch_nav.py": "798305ceae21aabb1931db84895fa92365c0bc43227f17cfe697ff3afb6bef7c",
+    "src/previous_patch.py": "452a60ae466d955f148037207d5be8a88513228b014b95f74f46dada5b7f072a",
+    "src/universal.py": "9fe7386c3426c1bb17f982df2fb809172e97d7c0b1f046a1055acf22f1ce5a82",
+    "src/PVE/API2/ZFSSnapshotViewer.pm": "c310b85ec18b15c67b4d80a486eed7e3dbbc2e23fe7b8828ed28ad9695d0c30d",
+    "src/manager_patch.py": "924d9bee7a0f59a372c1c7bd7647daf9bd035545208c3556de0dc6eaa3cb84b1",
+    "src/libexec/guest_policy.py": "395f00f34da3de7d2af8ec29b005e1afc0b57aafcc2be4d796d87f3513dcd335"
+  }
+}

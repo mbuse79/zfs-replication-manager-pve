@@ -1,0 +1,9 @@
+[Unit]
+Description=Check explicitly enabled local guest recovery point schedules
+
+[Timer]
+OnBootSec=90
+OnUnitInactiveSec=60
+
+[Install]
+WantedBy=timers.target

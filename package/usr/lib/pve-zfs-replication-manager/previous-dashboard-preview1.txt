@@ -1,0 +1,137 @@
+        // BEGIN PVE-ZRM-NODE-v1
+/* AGPL-3.0-only. Native node panel, inspired by ZFSM 1.1. */
+(function () {
+    if (!caps.nodes['Sys.Audit']) { return; }
+    // ZFSM's escaped display and IEC-byte helpers are injected here at build time.
+            var safeZFSValue = function (value) {
+            return Ext.String.htmlEncode(String(value === null || value === undefined ? '' : value));
+        };
+        var zfsBytes = function (value) {
+            var n = Number(value);
+            if (!isFinite(n) || n < 0) {
+                return '—';
+            }
+            var u = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'];
+            var k = 0;
+            while (n >= 1024 && k < u.length - 1) {
+                n /= 1024;
+                k++;
+            }
+            return n.toFixed(k ? 1 : 0) + ' ' + u[k];
+        };
+
+    var de = /(?:^|;\s*)PVELangCookie=de(?:[-_][^;]*)?(?:;|$)/.test(document.cookie) ||
+        (!/PVELangCookie=/.test(document.cookie) && String(Proxmox.defaultLang || 'en').indexOf('de') === 0);
+    var t = function (en, german) { return de ? german : en; };
+    var safe = safeZFSValue;
+    var bytes = function(v) { return v === null || v === undefined ? '—' : zfsBytes(v); };
+    var unknown = t('Not verified', 'Nicht verifiziert');
+    var date = function (v) { return v ? safe(new Date(Number(v) * 1000).toLocaleString(de ? 'de-DE' : 'en-GB', {day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})) : '—'; };
+    var status = function (v) {
+        var colors = {OK:'#168347',WARNING:'#a96000',CRITICAL:'#bf2626',UNKNOWN:'#667085'};
+        return '<span style="font-weight:600;color:' + (colors[v] || '#667085') + '">' + safe(v || 'UNKNOWN') + '</span>';
+    };
+    var store = function (fields) { return Ext.create('Ext.data.Store', {fields: fields, data: []}); };
+    var jobs = store(['name','engine','source','target','checkpoint','status','mode','service']);
+    var points = store(['guest','source','target','checkpoint','status','identity_verified']);
+    var events = store(['id','entity','severity','detail']);
+    var targets = store(['name','used','available','quota','reservation']);
+    var engines = store(['engine','path','version','trust','mode']);
+    var grid = function (title, id, data, columns, extra) {
+        return Object.assign({xtype:'grid',title:title,itemId:id,store:data,columns:columns,
+            minHeight:180, height:240, margin:'0 0 12 0',columnLines:true,
+            viewConfig:{emptyText:t('No data available. Refresh or configure an observation scope.',
+                'Keine Daten vorhanden. Aktualisieren oder Beobachtungsumfang konfigurieren.'),deferEmptyText:false}},extra || {});
+    };
+    var cols = function (items) { return items.map(function (c) { return {text:c[0],dataIndex:c[1],flex:c[2] || 1,renderer:c[3] || safe}; }); };
+    var jobCols = cols([[t('Job','Job'),'name'],['Engine','engine'],[t('Source','Quelle'),'source'],
+        [t('Target','Ziel'),'target'],[t('Common snapshot','Gemeinsamer Snapshot'),'checkpoint',1,date],['Status','status',.6,status]]);
+    var pointCols = cols([[t('Guest label','Gastbezeichnung'),'guest'],[t('Disk / source','Disk / Quelle'),'source',2],
+        [t('Common snapshot','Gemeinsamer Snapshot'),'checkpoint',1,function (v) { return v ? date(v.creation) : '—'; }],
+        [t('Identity','Identität'),'identity_verified',1,function (v) { return v ? t('GUID matched','GUID abgeglichen') : unknown; }],[t('Chain status','Kettenstatus'),'status',1,status]]);
+    var overviewPointCols = cols([[t('Guest','Gast'),'guest',1.4],[t('Snapshot','Snapshot'),'checkpoint',1.5,function(v) {return v ? date(v.creation) : '—';}],
+        ['GUID','identity_verified',.8,function(v) {return v ? t('Matched','Geprüft') : unknown;}],[t('Chain','Kette'),'status',1,status]]);
+    var overviewEventCols = [{text:t('Severity','Schweregrad'),dataIndex:'severity',width:105,renderer:status},
+        {text:t('Evidence / explanation','Beleg / Erklärung'),dataIndex:'detail',flex:1,renderer:function(v,meta) {meta.tdStyle='white-space:normal;line-height:1.4;padding:6px';return safe(v);}}];
+    var eventCols = cols([[t('Severity','Schweregrad'),'severity',.6,status],[t('Entity','Bezug'),'entity'],[t('Evidence / explanation','Beleg / Erklärung'),'detail',3]]);
+    var unsupported = function (en, german) { return {xtype:'component',padding:16,html:
+        '<h3>' + t(en,german) + '</h3><p>' + t('UNSUPPORTED in this read-only preview.','UNSUPPORTED in dieser lesenden Vorschau.') + '</p>'}; };
+    var panel = {
+        xtype:'panel',title:'ZFS Replication Manager',itemId:'zrm-dashboard',iconCls:'fa fa-refresh',
+        layout:'fit',bodyPadding:10,
+        tbar:[{xtype:'component',html:'<b>BuMaVory · ZFS Replication Manager</b> <span style="color:#667085">0.1.0 · Preview</span>'},
+            '->',{text:t('Refresh','Aktualisieren'),iconCls:'fa fa-refresh',itemId:'zrm-refresh',handler:function (btn) { btn.up('#zrm-dashboard').zrmRefresh(); }}],
+        items:[{xtype:'tabpanel',itemId:'zrm-tabs',deferredRender:false,items:[
+            {title:t('Overview','Übersicht'),iconCls:'fa fa-home',scrollable:true,bodyPadding:12,items:[
+                {xtype:'component',itemId:'zrm-summary',html:'<p>'+t('Loading inventory…','Inventar wird geladen…')+'</p>'},
+                grid(t('Replication jobs','Replikationsjobs'),'zrm-jobs-overview',jobs,jobCols,{tbar:[
+                    {text:t('Start job','Job starten'),disabled:true,tooltip:'UNSUPPORTED'},
+                    {text:t('Pause','Pausieren'),disabled:true,tooltip:'UNSUPPORTED'},
+                    {text:t('Edit','Bearbeiten'),disabled:true,tooltip:'UNSUPPORTED'},
+                    {text:t('Delete','Löschen'),disabled:true,tooltip:'UNSUPPORTED'}]}),
+                {xtype:'container',layout:{type:'hbox',align:'stretch'},height:360,items:[
+                    grid(t('Common snapshot GUIDs','Gemeinsame Snapshot-GUIDs'),'zrm-checkpoints',points,overviewPointCols,{flex:1,margin:'0 12 0 0',height:350}),
+                    grid(t('Warnings and evidence','Warnungen und Belege'),'zrm-events-overview',events,overviewEventCols,{flex:1,height:350})
+                ]}
+            ]},
+            {title:'Jobs',layout:'fit',bodyPadding:10,items:[grid('Jobs','zrm-jobs',jobs,jobCols)]},
+            {title:t('Targets','Ziele'),layout:'fit',bodyPadding:10,items:[grid(t('Observed target datasets','Beobachtete Ziel-Datasets'),'zrm-targets',targets,
+                cols([['Dataset','name',2],[t('Used','Belegt'),'used',1,bytes],[t('Available','Verfügbar'),'available',1,bytes],
+                ['Quota','quota',1,function (v) { return v === null ? '—' : (v ? bytes(v) : t('Not set','Nicht gesetzt')); }],
+                ['Reservation','reservation',1,bytes]]))]},
+            {title:'Restore',items:[unsupported('Restore not yet available','Wiederherstellung noch nicht verfügbar')]},
+            {title:t('Alerts','Alarme'),layout:'fit',bodyPadding:10,items:[grid(t('Current observations (not persisted)','Aktuelle Beobachtungen (nicht dauerhaft gespeichert)'),
+                'zrm-events',events,eventCols)]},
+            {title:t('Settings','Einstellungen'),bodyPadding:12,scrollable:true,items:[
+                {xtype:'component',html:'<h3>'+t('Read-only observation','Lesende Beobachtung')+'</h3><p>'+t(
+                    'Scope: /etc/pve-zfs-replication-manager/jobs.json. No existing engine configurations are changed. Guest labels are configured, not independently discovered.',
+                    'Umfang: /etc/pve-zfs-replication-manager/jobs.json. Vorhandene Engine-Konfigurationen werden nicht verändert. Gastbezeichnungen sind konfiguriert, nicht unabhängig erkannt.')+'</p>'},
+                grid(t('Detected engine files (not executed)','Erkannte Engine-Dateien (nicht ausgeführt)'),'zrm-engines',engines,
+                    cols([['Engine','engine'],[t('Path','Pfad'),'path',2],['Version','version',1,function (v) { return v ? safe(v) : unknown; }],
+                    [t('Trust','Vertrauen'),'trust']])),
+                unsupported('Job management, engine installation and alert acknowledgement','Jobverwaltung, Engine-Installation und Alarmquittierung')
+            ]}
+        ]}],
+        bbar:[{xtype:'component',itemId:'zrm-foot',html:t('Read-only preview · no replication commands','Lesende Vorschau · keine Replikationsbefehle')}],
+        zrmRefresh:function () {
+            var p=this, button=p.down('#zrm-refresh');
+            if (p.zrmLoading || p.destroyed) { return; }
+            p.zrmLoading=true;button.setDisabled(true);
+            Proxmox.Utils.API2Request({url:'/nodes/'+encodeURIComponent(nodename)+'/zfs-replication/status',method:'GET',timeout:60000,
+                success:function (response) {
+                    if (p.destroyed) { return; }
+                    var r=response.result.data;
+                    jobs.loadData(r.jobs); points.loadData(r.disks);events.loadData(r.events);targets.loadData(r.targets);engines.loadData(r.engines || []);
+                    var s=r.summary;
+                    var card=function (label,value,detail) { return '<div style="flex:1;min-width:150px;border:1px solid #d0d5dd;border-radius:5px;padding:16px;background:#fafafa">'+
+                        '<b>'+safe(label)+'</b><div style="font-size:28px;margin:8px 0">'+safe(value)+'</div><span style="color:#667085">'+safe(detail)+'</span></div>'; };
+                    p.down('#zrm-summary').update('<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px">'+
+                        card(t('Replication jobs','Replikationsjobs'),s.jobs,t('Observe mode','Beobachtungsmodus'))+
+                        card(t('Configured guests','Konfigurierte Gäste'),s.guests,s.disks+' '+t('disks','Datenträger'))+
+                        card(t('Selected target usage','Belegte ausgewählte Ziele'),s.used===null?'—':zfsBytes(s.used),t('No aggregate quota inferred','Keine Gesamtquota abgeleitet'))+
+                        card(t('Findings','Hinweise'),s.warnings,r.status)+'</div>');
+                    p.down('#zrm-foot').update(safe(t('Read-only preview · observed at ','Lesende Vorschau · erfasst am ')+r.observed_at));
+                    p.zrmLastReport=r;
+                },
+                failure:function () {
+                    if(p.destroyed) {return;}
+                    // Clear stale evidence: failed refresh must not leave green rows visible.
+                    [jobs,points,events,targets,engines].forEach(function (s) { s.removeAll(); });
+                    p.zrmLastReport=null;
+                    p.down('#zrm-summary').update('<div style="padding:16px;color:#bf2626"><b>UNKNOWN</b> · '+
+                        t('Inventory request failed. Check permissions, API integration and task logs.','Inventarabfrage fehlgeschlagen. Rechte, API-Anbindung und Logs prüfen.')+'</div>');
+                    p.down('#zrm-foot').update('UNKNOWN');
+                },
+                callback:function () {p.zrmLoading=false;if(!p.destroyed) {button.setDisabled(false);}}
+            });
+        },
+        listeners:{afterrender:function (p) {p.zrmRefresh();}}
+    };
+    // Executed immediately before node.Config's callParent: all menu configs exist.
+    var index=me.items.findIndex(function (item) {return item.itemId === 'zfsmanager-readonly';});
+    if(index>=0) {me.items.splice(index+1,0,panel);} else {
+        var system=me.items.findIndex(function(item) {return item.xtype === 'proxmoxNodeServiceView';});
+        me.items.splice(system>=0 ? system : me.items.length,0,panel);
+    }
+}());
+        // END PVE-ZRM-NODE-v1

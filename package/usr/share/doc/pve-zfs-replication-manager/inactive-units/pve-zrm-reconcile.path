@@ -1,0 +1,11 @@
+[Unit]
+Description=ZFS RM - GUI/API-Dateiaenderungen erkennen
+
+[Path]
+PathChanged=/usr/share/perl5/PVE/API2/ZFSReplicationManager.pm
+PathChanged=/usr/share/pve-manager/js/pvemanagerlib.js
+PathChanged=/usr/share/perl5/PVE/API2/Nodes.pm
+Unit=pve-zrm-reconcile.service
+
+[Install]
+WantedBy=multi-user.target

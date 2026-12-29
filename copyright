@@ -1,0 +1,16 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: BuMaVory ZFS Replication Manager
+Source: Corresponding source distribution of this review candidate
+Comment: See PROVENANCE.md and THIRD_PARTY_NOTICES.md for origins.
+
+Files: *
+Copyright: 2026 BuMaVory ZFS Replication Manager contributors
+           2026 BuMaVory ZFS Manager contributors
+License: AGPL-3.0-only
+ See LICENSE shipped with this package.
+
+Files: usr/lib/pve-zfs-replication-manager/engine_payload/*
+Copyright: 2024-2026 Thorsten Spille
+License: GPL-3.0-or-later and MIT
+ See /usr/lib/pve-zfs-replication-manager/engine_payload/copyright
+ and the adjacent LICENSE for complete original notices and terms.

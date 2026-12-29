@@ -1,0 +1,9 @@
+{
+  "engine": "bashclub-zsync",
+  "channel": "development",
+  "commit": "8a1ff3046d2eedeae46b8140ebabfdbf774d1756",
+  "source": "https://github.com/bashclub/zsync",
+  "files": {
+    "bashclub-zsync": "ec6fe2a9974af063bf643eb2cd28be0109ab9e1177d1e56989c4d18aafb1ae9d"
+  }
+}

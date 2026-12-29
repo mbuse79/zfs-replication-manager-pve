@@ -1,0 +1,338 @@
+        // BEGIN PVE-ZRM-NODE-v1
+/* AGPL-3.0-only. Native node panel, inspired by ZFSM 1.1. */
+(function () {
+    if (!caps.nodes['Sys.Audit']) { return; }
+    // ZFSM's escaped display and IEC-byte helpers are injected here at build time.
+            var safeZFSValue = function (value) {
+            return Ext.String.htmlEncode(String(value === null || value === undefined ? '' : value));
+        };
+        var zfsBytes = function (value) {
+            var n = Number(value);
+            if (!isFinite(n) || n < 0) {
+                return '—';
+            }
+            var u = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'];
+            var k = 0;
+            while (n >= 1024 && k < u.length - 1) {
+                n /= 1024;
+                k++;
+            }
+            return n.toFixed(k ? 1 : 0) + ' ' + u[k];
+        };
+
+    var de = /(?:^|;\s*)PVELangCookie=de(?:[-_][^;]*)?(?:;|$)/.test(document.cookie) ||
+        (!/PVELangCookie=/.test(document.cookie) && String(Proxmox.defaultLang || 'en').indexOf('de') === 0);
+    var t = function (en, german) { return de ? german : en; };
+    var safe = safeZFSValue;
+    var bytes = function(v) { return v === null || v === undefined ? '—' : zfsBytes(v); };
+    var unknown = t('Not verified', 'Nicht verifiziert');
+    var date = function (v) { return v ? safe(new Date(Number(v) * 1000).toLocaleString(de ? 'de-DE' : 'en-GB', {day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})) : '—'; };
+    var status = function (v) {
+        var colors = {OK:'#168347',WARNING:'#a96000',CRITICAL:'#bf2626',UNKNOWN:'#667085'};
+        return '<span style="font-weight:600;color:' + (colors[v] || '#667085') + '">' + safe(v || 'UNKNOWN') + '</span>';
+    };
+    var store = function (fields) { return Ext.create('Ext.data.Store', {fields: fields, data: []}); };
+    var jobs = store(['name','engine','source','target','checkpoint','status','mode','service']);
+    var points = store(['guest','source','target','checkpoint','status','identity_verified']);
+    var events = store(['id','entity','severity','detail']);
+    var targets = store(['name','used','available','quota','reservation']);
+    var managedJobs = store(['id','guest','target','phase','verified','error','snapshot','ended','source','guest_label','health','message','checkpoint','schedule','next_due_display','last_success','run_count']);
+    var guestInventory = store(['id','kind','vmid','name','state','arch','eligible','issues','disks']);
+    var guestChoices = store(['id','label']);
+    var poolChoices = store(['name','free','health']);
+    var engines = store(['engine','path','version','trust','mode']);
+    var grid = function (title, id, data, columns, extra) {
+        return Object.assign({xtype:'grid',title:title,itemId:id,store:data,columns:columns,
+            minHeight:180, height:240, margin:'0 0 12 0',columnLines:true,
+            viewConfig:{emptyText:t('No data available. Refresh or configure an observation scope.',
+                'Keine Daten vorhanden. Aktualisieren oder Beobachtungsumfang konfigurieren.'),deferEmptyText:false}},extra || {});
+    };
+    var cols = function (items) { return items.map(function (c) { return {text:c[0],dataIndex:c[1],flex:c[2] || 1,renderer:function(v,meta,record){if(meta&&(typeof v==='string'||typeof v==='number')){meta.tdAttr='data-qtip="'+safe(v)+'"';}return (c[3]||safe)(v,meta,record);}}; }); };
+    var jobCols = cols([[t('Job','Job'),'name'],['Engine','engine'],[t('Source','Quelle'),'source'],
+        [t('Target','Ziel'),'target'],[t('Common snapshot','Gemeinsamer Snapshot'),'checkpoint',1,date],['Status','status',.6,status]]);
+    var pointCols = cols([[t('Guest label','Gastbezeichnung'),'guest'],[t('Disk / source','Disk / Quelle'),'source',2],
+        [t('Common snapshot','Gemeinsamer Snapshot'),'checkpoint',1,function (v) { return v ? date(v.creation) : '—'; }],
+        [t('Identity','Identität'),'identity_verified',1,function (v) { return v ? t('GUID matched','GUID abgeglichen') : unknown; }],[t('Chain status','Kettenstatus'),'status',1,status]]);
+    var overviewPointCols = cols([[t('Guest','Gast'),'guest',1.4],[t('Snapshot','Snapshot'),'checkpoint',1.5,function(v) {return v ? date(v.creation) : '—';}],
+        ['GUID','identity_verified',.8,function(v) {return v ? t('Matched','Geprüft') : unknown;}],[t('Chain','Kette'),'status',1,status]]);
+    var overviewEventCols = [{text:t('Severity','Schweregrad'),dataIndex:'severity',width:105,renderer:status},
+        {text:t('Evidence / explanation','Beleg / Erklärung'),dataIndex:'detail',flex:1,renderer:function(v,meta) {meta.tdStyle='white-space:normal;line-height:1.4;padding:6px';return safe(v);}}];
+    var eventCols = cols([[t('Severity','Schweregrad'),'severity',.6,status],[t('Entity','Bezug'),'entity'],[t('Evidence / explanation','Beleg / Erklärung'),'detail',3]]);
+    var unsupported = function (en, german) { return {xtype:'component',padding:16,html:
+        '<h3>' + t(en,german) + '</h3><p>' + t('UNSUPPORTED in this test preview.','UNSUPPORTED in dieser Testvorschau.') + '</p>'}; };
+    var managedGrid=function(id,title){
+        var action=function(name,label,icon){return {text:label,iconCls:icon,zrmAction:name,disabled:true,
+            hidden:Proxmox.UserName!=='root@pam',handler:function(btn){
+                var g=btn.up('grid'),record=g.getSelectionModel().getSelection()[0];if(!record){return;}
+                g.up('#zrm-dashboard').zrmJobAction(name,record.data);
+            }};};
+        return grid(title,id,managedJobs,cols([
+            [t('Guest / job','Gast / Auftrag'),'guest_label',1.1],[t('Source','Quelle'),'source',1.7],
+            [t('Target parent','Ziel-Parent'),'target',1.5],[t('Last confirmed run','Letzter bestätigter Lauf'),'checkpoint',1.1,date],
+            [t('Schedule','Zeitplan'),'schedule',1,function(v){return !v||!v.interval_minutes?t('Manual','Manuell'):(v.enabled?t('Every ','Alle ')+v.interval_minutes+' min':t('Paused','Pausiert'));}],
+            [t('State','Zustand'),'phase',.8],[t('Health','Status'),'health',.7,status]
+        ]),{height:260,tbar:[action('repeat',t('Run now','Jetzt starten'),'fa fa-play'),
+            action('schedule',t('Schedule','Zeitplan'),'fa fa-clock-o'),action('pause',t('Pause schedule','Zeitplan pausieren'),'fa fa-pause'),
+            action('resume',t('Resume schedule','Zeitplan fortsetzen'),'fa fa-play-circle'),action('details',t('History / log','Verlauf / Protokoll'),'fa fa-list')],
+            listeners:{selectionchange:function(model,selection){
+                var g=model.view&&model.view.ownerGrid;if(!g){return;}
+                var r=selection[0]&&selection[0].data,policy=(r&&r.schedule)||{},p=g.up('#zrm-dashboard');
+                var ready=p&&p.zrmLastReport&&p.zrmLastReport.management&&p.zrmLastReport.management.engine.ready;
+                g.query('button[zrmAction]').forEach(function(b){
+                    var disabled=!r||Proxmox.UserName!=='root@pam';
+                    if(r&&b.zrmAction==='repeat'){disabled=disabled||!ready||r.phase==='replicating'||r.phase==='preparing';}
+                    if(r&&b.zrmAction==='pause'){disabled=disabled||!policy.enabled;}
+                    if(r&&b.zrmAction==='resume'){disabled=disabled||policy.enabled||!policy.interval_minutes||r.phase!=='verified';}
+                    b.setDisabled(!!disabled);
+                });
+            }}});
+    };
+    var panel = {
+        xtype:'panel',title:'ZFS Replication Manager',itemId:'zrm-dashboard',iconCls:'fa fa-refresh',
+        layout:'fit',bodyPadding:10,
+        tbar:[{xtype:'component',html:'<b>BuMaVory · ZFS Replication Manager</b> <span style="opacity:.75">0.5.0 · Preview</span>'},
+            '->',{text:t('Refresh','Aktualisieren'),iconCls:'fa fa-refresh',itemId:'zrm-refresh',handler:function (btn) { btn.up('#zrm-dashboard').zrmRefresh(); }}],
+        items:[{xtype:'tabpanel',itemId:'zrm-tabs',deferredRender:false,items:[
+            {title:t('Overview','Übersicht'),iconCls:'fa fa-home',scrollable:true,bodyPadding:12,items:[
+                {xtype:'component',itemId:'zrm-summary',html:'<p>'+t('Loading inventory…','Inventar wird geladen…')+'</p>'},
+                managedGrid('zrm-managed-overview',t('Managed replication jobs','Verwaltete Replikationsjobs')),
+                {xtype:'container',layout:{type:'hbox',align:'stretch'},height:270,items:[
+                    grid(t('Common snapshot GUIDs','Gemeinsame Snapshot-GUIDs'),'zrm-checkpoints',points,overviewPointCols,{flex:1,margin:'0 12 0 0',height:260}),
+                    grid(t('Warnings and evidence','Warnungen und Belege'),'zrm-events-overview',events,overviewEventCols,{flex:1,height:260})
+                ]}
+            ]},
+            {title:t('Setup','Einrichtung'),itemId:'zrm-setup',scrollable:true,bodyPadding:12,items:[
+                {xtype:'component',itemId:'zrm-engine-state',html:''},
+                {xtype:'button',text:t('Prepare isolated Bashclub engine','Isolierte Bashclub-Engine vorbereiten'),itemId:'zrm-install-engine',margin:'0 0 12 0',
+                    hidden:Proxmox.UserName!=='root@pam',handler:function(btn){var p=btn.up('#zrm-dashboard');p.zrmRequest('plan-engine',{},function(r){p.zrmConfirm(r,'install-engine');});}},
+                {xtype:'component',html:'<h2>'+t('Prepare a replication job','Replikationsauftrag vorbereiten')+'</h2><p>'+t(
+                    'Select a discovered guest and a target pool. Preview first; the separate confirmed initial-transfer action writes only the explicitly listed source and target scope.',
+                    'Erkannten Gast und Zielpool auswählen. Zuerst Vorschau prüfen. Die separate bestätigte Erstübertragung schreibt nur in den ausdrücklich aufgeführten Quell- und Zielumfang.')+'</p>'},
+                grid(t('Discovered guests','Erkannte Gäste'),'zrm-guests',guestInventory,cols([
+                    ['ID','vmid',.5],[t('Type','Typ'),'kind',.5],[t('Name','Name'),'name'],['Status','state',.7],
+                    [t('Disks','Datenträger'),'disks',.5,function(v){return safe((v || []).length);}],
+                    [t('Scope','Umfang'),'eligible',1,function(v){return v?t('ZFS disks resolved','ZFS-Disks zugeordnet'):t('Incomplete / blocked','Unvollständig / gesperrt');}]
+                ])),
+                {xtype:'form',itemId:'zrm-setup-form',bodyPadding:12,maxWidth:850,defaults:{anchor:'100%',labelWidth:180},items:[
+                    {xtype:'combo',itemId:'zrm-setup-guest',fieldLabel:t('Source guest','Quellgast'),store:guestChoices,displayField:'label',valueField:'id',queryMode:'local',editable:false,allowBlank:false},
+                    {xtype:'combo',itemId:'zrm-setup-pool',fieldLabel:t('Target pool','Zielpool'),store:poolChoices,displayField:'name',valueField:'name',queryMode:'local',editable:false,allowBlank:false},
+                    {xtype:'textfield',itemId:'zrm-setup-parent',fieldLabel:t('Parent path in pool','Parent-Pfad im Pool'),value:'zrm',allowBlank:false,maxLength:120},
+                    {xtype:'numberfield',itemId:'zrm-setup-quota',fieldLabel:t('Total quota (GiB, required for test)','Gesamtquota (GiB, für Test erforderlich)'),minValue:1,allowDecimals:false,allowBlank:false},
+                    {xtype:'button',itemId:'zrm-setup-preview',text:t('Show preview','Vorschau anzeigen'),iconCls:'fa fa-search',handler:function(btn){btn.up('#zrm-dashboard').zrmPlan();}},
+                    {xtype:'component',itemId:'zrm-setup-plan',padding:'14 0',html:''},
+                    {xtype:'button',itemId:'zrm-run-job',text:t('Plan initial transfer','Erstübertragung vorbereiten'),disabled:true,
+                        hidden:Proxmox.UserName!=='root@pam',handler:function(btn){var p=btn.up('#zrm-dashboard');
+                            if(!p.down('#zrm-setup-form').getForm().isValid()){return;}
+                            var data={guest:p.down('#zrm-setup-guest').getValue(),pool:p.down('#zrm-setup-pool').getValue(),
+                                parent:p.down('#zrm-setup-parent').getValue(),quota_gib:p.down('#zrm-setup-quota').getValue()};
+                            p.zrmRequest('plan-job',data,function(r){p.zrmConfirm(r,'run-job');});
+                        }}
+                ]}
+            ]},
+            {title:'Jobs',scrollable:true,bodyPadding:10,items:[
+                managedGrid('zrm-managed-jobs',t('Managed replication jobs','Verwaltete Replikationsjobs')),grid(t('Observed external jobs','Beobachtete externe Jobs'),'zrm-jobs',jobs,jobCols)]},
+            {title:t('Targets','Ziele'),layout:'fit',bodyPadding:10,items:[grid(t('Observed target datasets','Beobachtete Ziel-Datasets'),'zrm-targets',targets,
+                cols([['Dataset','name',2],[t('Used','Belegt'),'used',1,bytes],[t('Available','Verfügbar'),'available',1,bytes],
+                ['Quota','quota',1,function (v) { return v === null ? '—' : (v ? bytes(v) : t('Not set','Nicht gesetzt')); }],
+                ['Reservation','reservation',1,bytes]]))]},
+            {title:'Restore',items:[unsupported('Restore not yet available','Wiederherstellung noch nicht verfügbar')]},
+            {title:t('Alerts','Alarme'),layout:'fit',bodyPadding:10,items:[grid(t('Current observations (not persisted)','Aktuelle Beobachtungen (nicht dauerhaft gespeichert)'),
+                'zrm-events',events,eventCols)]},
+            {title:t('Settings','Einstellungen'),bodyPadding:12,scrollable:true,items:[
+                {xtype:'component',html:'<h3>'+t('Read-only observation','Lesende Beobachtung')+'</h3><p>'+t(
+                    'Existing jobs remain in observe mode. Setup discovers guests from local PVE configuration; preview does not create jobs.',
+                    'Bestehende Jobs bleiben im Beobachtungsmodus. Einrichtung erkennt Gäste aus der lokalen PVE-Konfiguration; die Vorschau legt keine Jobs an.')+'</p>'},
+                grid(t('Detected engine files (not executed)','Erkannte Engine-Dateien (nicht ausgeführt)'),'zrm-engines',engines,
+                    cols([['Engine','engine'],[t('Path','Pfad'),'path',2],['Version','version',1,function (v) { return v ? safe(v) : unknown; }],
+                    [t('Trust','Vertrauen'),'trust']])),
+                unsupported('Restore, retention changes and alert acknowledgement','Restore, Retention-Änderungen und Alarmquittierung')
+            ]}
+        ]}],
+        bbar:[{xtype:'component',itemId:'zrm-foot',html:t('Test preview · managed jobs','Testvorschau · verwaltete Aufträge')}],
+        zrmRequest:function(op,data,success){
+            var p=this;
+            Proxmox.Utils.API2Request({url:'/nodes/'+encodeURIComponent(nodename)+'/zfs-replication/'+op,method:'POST',
+                params:{request:JSON.stringify(data)},timeout:65000,
+                success:function(response){if(!p.destroyed){success(response.result.data);}},
+                failure:function(response){Ext.Msg.alert(t('ZFS RM error','ZFS-RM-Fehler'),safe(response.htmlStatus || t('Request failed.','Anfrage fehlgeschlagen.')));}
+            });
+        },
+        zrmApplyTask:function(op,plan){
+            var p=this;
+            p.zrmRequest(op,{plan:plan,confirm:true},function(data){
+                Ext.defer(function(){if(!p.destroyed){p.zrmRefresh();}},2000);
+                Ext.create('Proxmox.window.TaskViewer',{upid:data.upid,nodename:nodename,
+                    taskDone:function(){if(!p.destroyed){p.zrmRefresh();}},listeners:{destroy:function(){if(!p.destroyed){p.zrmRefresh();}}}}).show();
+            });
+        },
+        zrmConfirm:function(result,op){
+            var p=this,v=result.preview,details='';
+            if(op==='install-engine'){
+                details='<h3>'+t('Development engine – explicit opt-in','Entwicklungsengine – ausdrückliche Auswahl')+'</h3><p>'+safe(v.notice)+'</p><p>Commit: '+safe(v.commit)+'</p><p>'+safe(v.source)+'</p>';
+            }else if(op==='apply-schedule'){
+                details='<h3>'+t('Schedule authorization','Zeitplanfreigabe')+'</h3><p>'+safe(v.job)+' · '+safe(v.action)+'</p><p>'+t('Interval: ','Intervall: ')+safe(v.interval_minutes)+' min · UTC</p><p>'+safe(v.notice)+'</p>';
+            }else if(op==='repeat-job'){
+                details='<h3>'+t('Incremental replication','Inkrementelle Replikation')+'</h3><p>'+safe(v.guest)+'</p><p>'+safe(v.source)+' → '+safe(v.target)+'</p><p>'+t('Common base GUID: ','Gemeinsame Basis-GUID: ')+safe(v.base_guid)+'</p>'+
+                    (v.config_changed?'<p>'+t('Guest configuration changed; this confirmation authorizes its new state.','Gastkonfiguration geändert; diese Bestätigung gibt den neuen Stand frei.')+'</p>':'')+
+                    '<ul>'+v.changes.map(function(c){return '<li>'+safe(c)+'</li>';}).join('')+'</ul>';
+            }else{
+                details='<h3>'+t('Initial local LXC transfer','Erste lokale LXC-Übertragung')+'</h3><p>'+safe(v.guest)+'</p><p>'+safe(v.source)+' → '+safe(v.target+'/'+v.source)+'</p><p>Quota: '+safe(bytes(v.quota))+'</p><p>'+safe(v.consistency)+'</p><ul>'+
+                    v.changes.map(function(c){return '<li>'+safe(c)+'</li>';}).join('')+'</ul>';
+            }
+            var win=Ext.create('Ext.window.Window',{title:t('Review and confirm','Prüfen und bestätigen'),modal:true,width:760,maxHeight:700,scrollable:true,bodyPadding:16,
+                items:[{xtype:'component',html:details},{xtype:'checkbox',itemId:'zrm-confirm-check',margin:'12 0',
+                    boxLabel:t('I have reviewed this exact scope and approve these changes on the test host.','Ich habe diesen genauen Umfang geprüft und bestätige die Änderungen auf dem Testhost.'),
+                    listeners:{change:function(box,value){win.down('#zrm-confirm-apply').setDisabled(!value);}}}],
+                buttons:[{text:t('Cancel','Abbrechen'),handler:function(){win.close();}},{text:t('Confirm','Bestätigen'),itemId:'zrm-confirm-apply',disabled:true,
+                    handler:function(btn){btn.setDisabled(true);p.zrmRequest(op,{plan:result.plan,confirm:true},function(data){
+                        win.close();
+                        Ext.defer(function(){if(!p.destroyed){p.zrmRefresh();}},2000);
+                        Ext.create('Proxmox.window.TaskViewer',{upid:data.upid,nodename:nodename,taskDone:function(){if(!p.destroyed){p.zrmRefresh();}},
+                            listeners:{destroy:function(){if(!p.destroyed){p.zrmRefresh();}}}}).show();
+                    });}}]
+            });win.show();
+        },
+        zrmJobAction:function(action,row){
+            var p=this;
+            if(action==='repeat'){p.zrmRequest('plan-repeat',{job:row.id},function(result){p.zrmConfirm(result,'repeat-job');});return;}
+            if(action==='pause'||action==='resume'){
+                p.zrmRequest('plan-schedule',{job:row.id,action:action,interval_minutes:null},function(result){p.zrmApplyTask('apply-schedule',result.plan);});return;
+            }
+            if(action==='schedule'){
+                var choices=Ext.create('Ext.data.Store',{fields:['value','label'],data:[15,30,60,180,360,720,1440].map(function(n){return {value:n,label:n+' min'};})});
+                var win=Ext.create('Ext.window.Window',{title:t('Configure schedule','Zeitplan einrichten'),width:540,modal:true,bodyPadding:16,
+                    items:[{xtype:'component',html:'<p>'+t('UTC calendar, catch up once after boot. Errors pause the schedule; ongoing transfers are not killed by Pause.','UTC-Kalender, einmaliges Nachholen nach Boot. Fehler pausieren den Zeitplan; Pause beendet keinen laufenden Transfer.')+'</p>'},
+                        {xtype:'combo',itemId:'zrm-schedule-interval',fieldLabel:t('Interval','Intervall'),store:choices,valueField:'value',displayField:'label',queryMode:'local',editable:false,
+                            value:row.schedule&&row.schedule.interval_minutes,allowBlank:false}],
+                    buttons:[{text:t('Cancel','Abbrechen'),handler:function(){win.close();}},{text:t('Review schedule','Zeitplan prüfen'),handler:function(){
+                        var field=win.down('#zrm-schedule-interval');if(!field.isValid()){return;}
+                        p.zrmRequest('plan-schedule',{job:row.id,action:'set',interval_minutes:field.getValue()},function(result){win.close();p.zrmConfirm(result,'apply-schedule');});
+                    }}]});win.show();return;
+            }
+            if(action==='details'){
+                Proxmox.Utils.API2Request({url:'/nodes/'+encodeURIComponent(nodename)+'/zfs-replication/job-details',method:'GET',params:{job:row.id},
+                    success:function(response){
+                        if(p.destroyed){return;}var data=response.result.data;
+                        var runs=(data.history||[]).map(function(run){return '<tr><td>'+date(run.ended)+'</td><td>'+safe(run.result)+'</td><td>'+safe(run.snapshot_guid||run.error||'—')+'</td></tr>';}).join('');
+                        var html='<h3>'+safe(data.job)+'</h3><p>'+safe(data.phase)+'</p><p>'+t('Next systemd date: ','Nächster systemd-Termin: ')+safe(row.next_due_display||'—')+'</p><p>'+t('Last confirmed GUID: ','Letzte bestätigte GUID: ')+safe(data.last_success.snapshot_guid||'—')+'</p>'+
+                            '<table style="border-spacing:10px"><tr><th>'+t('Time','Zeit')+'</th><th>'+t('Result','Ergebnis')+'</th><th>GUID / '+t('Error','Fehler')+'</th></tr>'+runs+'</table><h3>'+t('Latest engine log','Letztes Engine-Protokoll')+'</h3><pre style="white-space:pre-wrap">'+safe(data.log_tail||t('No log available.','Kein Protokoll verfügbar.'))+'</pre>';
+                        Ext.create('Ext.window.Window',{title:t('Job history and evidence','Auftragsverlauf und Nachweise'),width:900,height:600,modal:true,scrollable:true,bodyPadding:16,html:html}).show();
+                    },failure:function(response){Ext.Msg.alert(t('Error','Fehler'),safe(response.htmlStatus));}
+                });
+            }
+        },
+        zrmPlan:function () {
+            var p=this,r=p.zrmLastReport,output=p.down('#zrm-setup-plan');
+            var fail=function(message){output.update('<p style="color:#bf2626">'+safe(message)+'</p>');return null;};
+            if(!r){return fail(t('Refresh inventory first.','Zuerst das Inventar aktualisieren.'));}
+            if(!p.down('#zrm-setup-form').getForm().isValid()){return fail(t('Check the form fields.','Formularfelder prüfen.'));}
+            var id=p.down('#zrm-setup-guest').getValue(),pool=p.down('#zrm-setup-pool').getValue();
+            var parent=String(p.down('#zrm-setup-parent').getValue() || '');
+            var guest=(r.guests || []).find(function(g){return g.id===id;});
+            var target=(r.pools || []).find(function(x){return x.name===pool;});
+            if(!guest || !target){return fail(t('Select a guest and target pool.','Gast und Zielpool auswählen.'));}
+            if(!guest.eligible){return fail(t('Guest disk scope is incomplete or blocked.','Gast-Datenträger sind unvollständig oder gesperrt.'));}
+            if(target.health!=='ONLINE'){return fail(t('Target pool is not ONLINE.','Zielpool ist nicht ONLINE.'));}
+            if(!/^[A-Za-z0-9_.:-]+(?:\/[A-Za-z0-9_.:-]+)*$/.test(parent) || parent.split('/').some(function(x){return x==='.' || x==='..';})){
+                return fail(t('Invalid parent path.','Ungültiger Parent-Pfad.'));
+            }
+            var destination=pool+'/'+parent+'/'+guest.kind+'-'+guest.vmid;
+            if(destination.length>255){return fail(t('Target path is too long.','Zielpfad ist zu lang.'));}
+            var collision=(r.dataset_names || []).some(function(name){return name===destination || name.indexOf(destination+'/')===0;});
+            if(collision){return fail(t('Target guest path already exists. Import needs a separate workflow.','Zielpfad für den Gast existiert bereits. Import benötigt einen separaten Ablauf.'));}
+            if(guest.disks.some(function(d){return d.dataset===destination || d.dataset.indexOf(destination+'/')===0 || destination.indexOf(d.dataset+'/')===0;})){
+                return fail(t('Source and target paths overlap.','Quell- und Zielpfade überschneiden sich.'));
+            }
+            var root=(r.pool_roots || []).find(function(d){return d.name===pool;});
+            if(!root || root.available===null){return fail(t('Target capacity is not verified.','Zielkapazität ist nicht verifiziert.'));}
+            var available=Math.min(root.available,target.free),used=guest.disks.reduce(function(n,d){return n+d.used;},0);
+            var input=p.down('#zrm-setup-quota').getValue(),quota=(input===null || input==='')?null:Number(input)*Math.pow(1024,3);
+            if(quota!==null && (!Number.isSafeInteger(quota) || quota<Math.pow(1024,3) || quota>available || quota<used)){
+                return fail(t('Quota must cover current source usage and fit available target space.','Quota muss die aktuelle Quellbelegung abdecken und in den verfügbaren Zielraum passen.'));
+            }
+            if(used>available){return fail(t('Current source usage exceeds target space.','Aktuelle Quellbelegung überschreitet den Zielraum.'));}
+            var same=guest.disks.some(function(d){return d.dataset.split('/')[0]===pool;});
+            var rows=guest.disks.map(function(d){return '<tr><td>'+safe(d.drive)+'</td><td>'+safe(d.dataset)+'</td><td>'+safe(destination+'/'+d.dataset)+'</td><td>'+safe(d.guid)+'</td></tr>';}).join('');
+            output.update('<h3>'+t('Preview – no changes applied','Vorschau – keine Änderungen ausgeführt')+'</h3><p>'+safe(guest.name)+' · '+safe(id)+'</p>'+
+                '<table style="width:100%;border-spacing:8px"><tr><th>Disk</th><th>'+t('Source','Quelle')+'</th><th>'+t('Planned target','Geplantes Ziel')+'</th><th>GUID</th></tr>'+rows+'</table><p>'+
+                t('Current source usage: ','Aktuelle Quellbelegung: ')+safe(bytes(used))+' · '+t('Available target: ','Verfügbares Ziel: ')+safe(bytes(available))+'</p><p>Quota: '+
+                (quota===null?t('not requested','nicht angefordert'):safe(bytes(quota)))+' · Reservation: '+t('not requested','nicht angefordert')+'</p>'+
+                (same?'<p style="color:#a96000">'+t('Same pool: no protection against pool failure.','Gleicher Pool: kein Schutz vor Poolausfall.')+'</p>':'')+
+                '<p>'+t('Actual transfer size, future snapshots and guest consistency require engine preflight.','Tatsächliche Transfergröße, zukünftige Snapshots und Gastkonsistenz benötigen eine Engine-Vorprüfung.')+'</p><p><b>'+
+                t('A separate server preview and explicit confirmation are required for the initial transfer. No schedule or restore is configured.','Für die Erstübertragung folgen eine separate Server-Vorprüfung und ausdrückliche Bestätigung. Kein Zeitplan und kein Restore werden eingerichtet.')+'</b></p>');
+            return {guest:id,target:destination,quota:quota,read_only:true};
+        },
+        zrmRefresh:function () {
+            var p=this, button=p.down('#zrm-refresh');
+            if (p.destroyed) { return; }
+            if (p.zrmLoading) { p.zrmRefreshPending=true; return; }
+            p.zrmLoading=true;button.setDisabled(true);
+            Proxmox.Utils.API2Request({url:'/nodes/'+encodeURIComponent(nodename)+'/zfs-replication/status',method:'GET',timeout:60000,
+                success:function (response) {
+                    if (p.destroyed) { return; }
+                    var r=response.result.data;
+                    p.zrmLastReport=r;
+                    var selected={};['zrm-managed-overview','zrm-managed-jobs'].forEach(function(id){var g=p.down('#'+id),r=g.getSelectionModel().getSelection()[0];if(r){selected[id]=r.get('id');}});
+                    managedJobs.loadData((r.management || {}).jobs || []);
+                    Object.keys(selected).forEach(function(id){var record=managedJobs.findRecord('id',selected[id],0,false,true,true);if(record){p.down('#'+id).getSelectionModel().select(record);}});
+                    ['zrm-managed-overview','zrm-managed-jobs'].forEach(function(id){var g=p.down('#'+id);g.setHeight(Math.min(360,Math.max(180,100+managedJobs.getCount()*35)));g.fireEvent('selectionchange',g.getSelectionModel(),g.getSelectionModel().getSelection());});
+
+                    var engine=(r.management || {}).engine;
+                    p.down('#zrm-engine-state').update('<p><b>Bashclub-zsync</b> · '+
+                        (engine&&engine.ready?t('isolated engine ready','isolierte Engine bereit'):t('not installed for managed transfers','für verwaltete Übertragungen noch nicht installiert'))+
+                        ' · '+t('Local LXC jobs with GUID-validated incremental runs and explicit systemd schedules. Restore is not available.','Lokale LXC-Jobs mit GUID-geprüften Folgeläufen und ausdrücklich freigegebenen systemd-Zeitplänen. Restore ist noch nicht verfügbar.')+'</p>');
+                    p.down('#zrm-install-engine').setDisabled(!!(engine&&engine.ready));
+                    p.down('#zrm-run-job').setDisabled(!(engine&&engine.ready&&Proxmox.UserName==='root@pam'));
+                    if(!p.zrmOnboardingChecked){
+                        p.zrmOnboardingChecked=true;
+                        if(r.onboarding&&r.onboarding.pending){p.zrmRequest('onboarding-seen',{},function(first){
+                            if(first.show_setup){p.down('#zrm-tabs').setActiveTab(p.down('#zrm-setup'));}
+                        });}
+                    }
+
+                    guestInventory.loadData(r.guests || []);
+                    guestChoices.loadData((r.guests || []).map(function(g){return {id:g.id,label:(g.kind==='lxc'?'CT ':'VM ')+g.vmid+' · '+g.name};}));
+                    poolChoices.loadData(r.pools || []);
+                    p.down('#zrm-setup-plan').update('');
+                    jobs.loadData(r.jobs); points.loadData(r.disks.concat((r.management.jobs||[]).map(function(j){return {guest:j.guest_label||j.guest,source:j.source,target:j.target,checkpoint:j.checkpoint?{creation:j.snapshot_created||j.checkpoint}:null,identity_verified:j.health==='OK',status:j.health||'UNKNOWN'};})));events.loadData(r.events);targets.loadData(r.targets);engines.loadData(r.engines || []);
+                    var s=r.summary;
+                    var card=function (label,value,detail) { return '<div style="flex:1;min-width:150px;border:1px solid #667085;border-radius:5px;padding:12px;background:transparent;color:inherit">'+
+                        '<b>'+safe(label)+'</b><div style="font-size:20px;line-height:1.2;margin:4px 0">'+safe(value)+'</div><span style="opacity:.75">'+safe(detail)+'</span></div>'; };
+                    p.down('#zrm-summary').update('<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px">'+
+                        card(t('Replication jobs','Replikationsjobs'),s.jobs+((r.management || {}).jobs || []).length,t('Manual tests / observed jobs','Manuelle Tests / beobachtete Jobs'))+
+                        card(t('Discovered guests','Erkannte Gäste'),(r.guests || []).length,Array.from(new Set((r.management.jobs||[]).map(function(j){return j.guest;}))).length+' '+t('in managed jobs','in verwalteten Jobs'))+
+                        card(t('Selected target usage','Belegte ausgewählte Ziele'),s.used===null?'—':zfsBytes(s.used),t('No aggregate quota inferred','Keine Gesamtquota abgeleitet'))+
+                        card(t('Findings','Hinweise'),s.warnings,r.status)+'</div>');
+                    p.down('#zrm-foot').update(safe(t('Test preview · observed at ','Testvorschau · erfasst am ')+r.observed_at));
+                    p.zrmLastReport=r;
+                },
+                failure:function () {
+                    if(p.destroyed) {return;}
+                    // Clear stale evidence: failed refresh must not leave green rows visible.
+                    [jobs,points,events,targets,engines,guestInventory,guestChoices,poolChoices,managedJobs].forEach(function (s) { s.removeAll(); });
+                    p.down('#zrm-setup-plan').update('');
+                    p.down('#zrm-run-job').setDisabled(true);
+                    p.zrmLastReport=null;
+                    p.down('#zrm-summary').update('<div style="padding:16px;color:#bf2626"><b>UNKNOWN</b> · '+
+                        t('Inventory request failed. Check permissions, API integration and task logs.','Inventarabfrage fehlgeschlagen. Rechte, API-Anbindung und Logs prüfen.')+'</div>');
+                    p.down('#zrm-foot').update('UNKNOWN');
+                },
+                callback:function () {
+                    p.zrmLoading=false;
+                    if(!p.destroyed) {
+                        button.setDisabled(false);
+                        if(p.zrmRefreshPending){p.zrmRefreshPending=false;Ext.defer(function(){if(!p.destroyed){p.zrmRefresh();}},10);}
+                    }
+                }
+            });
+        },
+        listeners:{afterrender:function (p) {p.zrmRefresh();}}
+    };
+    // Executed immediately before node.Config's callParent: all menu configs exist.
+    var index=me.items.findIndex(function (item) {return item.itemId === 'zfsmanager-readonly';});
+    if(index>=0) {me.items.splice(index+1,0,panel);} else {
+        var system=me.items.findIndex(function(item) {return item.xtype === 'proxmoxNodeServiceView';});
+        me.items.splice(system>=0 ? system : me.items.length,0,panel);
+    }
+}());
+        // END PVE-ZRM-NODE-v1
