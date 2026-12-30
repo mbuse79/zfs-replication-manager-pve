@@ -19,7 +19,16 @@ __PACKAGE__->register_method({
         my ($param) = @_;
         my $node = PVE::INotify::nodename();
         die "ZRM_NODE_MISMATCH\n" unless ($param->{node}//'') eq $node;
-        return {node=>$node, version=>'0.9.0-rc6'};
+        my $raw = '';
+        PVE::Tools::run_command(
+            ['/usr/bin/python3', '-IB', '/usr/lib/pve-zfs-replication-manager/api_entry.py', '--identity'],
+            timeout => 5, outfunc => sub { $raw .= $_[0]; die "ZRM_IDENTITY_TOO_LARGE\n" if length($raw)>4096; },
+        );
+        my $identity = eval { decode_json($raw) };
+        die "ZRM_IDENTITY_INVALID\n" unless ref($identity) eq 'HASH' && ($identity->{schema}//0)==1
+            && ($identity->{version}//'') =~ /\A[0-9]+(?:\.[0-9]+){2}(?:-[a-z]+[0-9]+)?\z/
+            && ($identity->{build_id}//'') =~ /\A[0-9a-f]{40}\z/;
+        return {node=>$node, version=>$identity->{version}};
     },
 });
 
@@ -38,7 +47,7 @@ __PACKAGE__->register_method({
             local %ENV = (PATH => '/usr/sbin:/usr/bin:/sbin:/bin', LC_ALL => 'C');
             local $SIG{ALRM} = sub { die "ZRM_INVENTORY_TIMEOUT\n" };
             alarm(55);
-            $pid = open($fh, '-|', '/usr/bin/python3', '-I', '/usr/lib/pve-zfs-replication-manager/api_entry.py')
+            $pid = open($fh, '-|', '/usr/bin/python3', '-IB', '/usr/lib/pve-zfs-replication-manager/api_entry.py')
                 or die "ZRM_HELPER_UNAVAILABLE\n";
             $raw = '';
             while (1) {
@@ -82,7 +91,7 @@ sub _managed_helper {
     my $raw='';
     local %ENV = (PATH => '/usr/sbin:/usr/bin:/sbin:/bin', LC_ALL => 'C');
     PVE::Tools::run_command(
-        ['/usr/bin/python3', '-I', '/usr/lib/pve-zfs-replication-manager/api_entry.py', $op],
+        ['/usr/bin/python3', '-IB', '/usr/lib/pve-zfs-replication-manager/api_entry.py', $op],
         input => encode_json({actor=>$actor, data=>$data}), timeout => $task ? 1950 : 60,
         outfunc => sub {
             my ($line)=@_;

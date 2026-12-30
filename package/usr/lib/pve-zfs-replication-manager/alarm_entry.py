@@ -1,5 +1,6 @@
 """Read-only host inspection; only the manager's private alarm state is written."""
 import sys
+sys.dont_write_bytecode = True
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import json

@@ -1,4 +1,5 @@
 import sys
+sys.dont_write_bytecode = True
 from pathlib import Path
 import runpy
 root=Path(__file__).resolve().parent

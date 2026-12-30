@@ -16,15 +16,47 @@ def duration_seconds(raw):
  t=sum((Decimal(n)*factors[u] for n,u in re.findall(r'([0-9]+(?:\.[0-9]+)?)(us|ms|min|s|h|d)',raw)),Decimal(0));return int(t.to_integral_value(rounding=ROUND_CEILING))
 def monitor_cadence(runner=subprocess.run):
  unknown=dict(status='unknown',interval_seconds=None,accuracy_seconds=None,random_delay_seconds=None,service_timeout_seconds=None,freshness_limit_seconds=None)
- def show(unit,props):
+ def show(unit,props,monotonic=False):
   x=runner(['/usr/bin/systemctl','show','--property='+','.join(props),'--',unit],capture_output=True,text=True,timeout=5,check=True,env={'PATH':'/usr/bin:/usr/sbin','LC_ALL':'C'})
-  rows=[line.split('=',1) for line in x.stdout.splitlines()];out=dict(rows)
-  if len(rows)!=len(out) or set(out)!=set(props):raise ValueError('monitor policy properties missing')
+  if x.returncode!=0:raise ValueError('monitor property query failed')
+  out={};entries=[]
+  for line in x.stdout.splitlines():
+   key,sep,value=line.partition('=')
+   if not sep or key not in props:raise ValueError('unknown monitor property')
+   if monotonic and key=='TimersMonotonic':
+    if not value.strip():raise ValueError('empty monotonic timer entry')
+    entries.append(value);continue
+   if key in out:raise ValueError('duplicate monitor property')
+   out[key]=value
+  if monotonic:
+   if not entries:raise ValueError('monitor timers missing')
+   out['TimersMonotonic']=' '.join(entries)
+   if 'TimersCalendar' not in out:
+    # Native systemd suppresses empty calendar properties even with --all.
+    # Confirm the specific queried property has no value before accepting omission.
+    c=runner(['/usr/bin/systemctl','show','--property=TimersCalendar','--value','--',unit],capture_output=True,text=True,timeout=5,check=True,env={'PATH':'/usr/bin:/usr/sbin','LC_ALL':'C'})
+    if c.returncode!=0 or c.stdout.strip():raise ValueError('calendar not proven empty')
+    out['TimersCalendar']=''
+  if set(out)!=set(props):raise ValueError('monitor policy properties missing')
   return out
  try:
-  t=show('pve-zrm-monitor.timer',('ActiveState','TimersMonotonic','TimersCalendar','AccuracyUSec','RandomizedDelayUSec'));s=show('pve-zrm-monitor.service',('TimeoutStartUSec',));raw=t['TimersMonotonic'];parts=re.findall(r'OnUnitActiveUSec=([^;{}]+?)\s*;',raw);kinds=re.findall(r'(On[A-Za-z]+USec)=',raw)
-  if t['ActiveState']!='active' or t['TimersCalendar'] or len(parts)!=1 or kinds.count('OnUnitActiveUSec')!=1 or any(k not in ('OnUnitActiveUSec','OnBootUSec') for k in kinds):return unknown
-  interval=duration_seconds(parts[0].strip());accuracy=duration_seconds(t['AccuracyUSec']);random=duration_seconds(t['RandomizedDelayUSec']);service=duration_seconds(s['TimeoutStartUSec'])
+  t=show('pve-zrm-monitor.timer',('ActiveState','TimersMonotonic','TimersCalendar','AccuracyUSec','RandomizedDelayUSec'),monotonic=True)
+  s=show('pve-zrm-monitor.service',('TimeoutStartUSec',))
+  if t['ActiveState']!='active' or t['TimersCalendar']:return unknown
+  # Each native timer entry is an independent structured record, possibly printed
+  # on separate repeated-property lines. Reject duplicate kinds, unknown fields,
+  # garbage suffixes and any schedule other than one OnUnitActive plus optional boot.
+  raw=t['TimersMonotonic'].strip();records={}
+  entry=re.compile(r'\{\s*(On[A-Za-z]+USec)=([^;{}]+?)\s*;\s*next_elapse=([^;{}]+?)\s*\}')
+  while raw:
+   m=entry.match(raw)
+   if not m:raise ValueError('malformed monitor timer entry')
+   kind,period,next_due=m.groups()
+   if kind not in ('OnUnitActiveUSec','OnBootUSec') or kind in records:raise ValueError('unknown or duplicate monitor timer')
+   records[kind]=duration_seconds(period.strip());duration_seconds(next_due.strip())
+   raw=raw[m.end():].strip()
+  if 'OnUnitActiveUSec' not in records:return unknown
+  interval=records['OnUnitActiveUSec'];accuracy=duration_seconds(t['AccuracyUSec']);random=duration_seconds(t['RandomizedDelayUSec']);service=duration_seconds(s['TimeoutStartUSec'])
   if not (60<=interval<=3600 and 0<=accuracy<=120 and 0<=random<=120 and 1<=service<=180):return unknown
   return dict(status='verified',interval_seconds=interval,accuracy_seconds=accuracy,random_delay_seconds=random,service_timeout_seconds=service,freshness_limit_seconds=interval+accuracy+random+service)
  except (OSError,ValueError,TypeError,KeyError,subprocess.SubprocessError):return unknown

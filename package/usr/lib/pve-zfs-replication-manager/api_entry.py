@@ -1,8 +1,13 @@
 """Fixed API entry point. Python -I ignores caller-controlled import paths."""
 import sys
+sys.dont_write_bytecode = True
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import json
+if sys.argv[1:]==['--identity']:
+    from version_identity import identity
+    print(json.dumps(identity(),sort_keys=True))
+    raise SystemExit(0)
 from observation import collect_status
 if len(sys.argv)==1:
     print(json.dumps(collect_status(),ensure_ascii=False))

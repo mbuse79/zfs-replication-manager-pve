@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """ZFS RM test preview: inventory and separately authorized managed initial transfers."""
+import sys
+sys.dont_write_bytecode = True
 import argparse
 import socket
 from datetime import datetime, timezone
@@ -12,7 +14,8 @@ import subprocess
 import time
 from vendor.zfsm_capacity import parse_pool_lines
 
-VERSION = '0.9.0-rc6'
+from version_identity import identity
+VERSION = identity()['version']
 ENV = {'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LC_ALL': 'C', 'LANG': 'C'}
 LIMIT = 8 * 1024 * 1024
 DATASET = re.compile(r'[A-Za-z][A-Za-z0-9_.:-]*(?:/[A-Za-z0-9_.:-]+)*\Z')
