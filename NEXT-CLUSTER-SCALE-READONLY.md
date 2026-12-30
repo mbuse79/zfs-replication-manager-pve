@@ -1,4 +1,4 @@
-# Private cluster-scale read-only successor (not released)
+# Cluster-scale read-only Preview — development history and scope
 
 Actual read-only compatibility on PVE 9.3.1 found the old and published Manager capacity hard failure at 10,000 rows, with 24,797 snapshots on the large tested node. The exact published preview denied all cluster writer paths; this successor does not relax that restriction. No production software/configuration or snapshots were modified. Exact local tests use synthetic entries, not user inventory.
 
@@ -6,7 +6,7 @@ Manager read-only capacity uses fixed native sorted command, bounded streaming (
 
 MR legacy observation producer retains existing cadence; active timer configuration, accuracy, random delay and service deadline yield actual freshness budget (packaged 300+30+0+90=420 seconds). Invalid or unavailable cadence/cache cannot advertise current healthy status. GUI observation GET reads bounded atomic descriptor cache and alarms only: no collector/systemctl, cache writes, state mkdir or lock creation. Exact native snapshot command receives up to 25 seconds; remaining commands retain 5 seconds and 8 MiB existing cap. No increased monitor frequency. This normal preview's generated MR inventory remains read-only. Existing installed legacy APIs are untouched; migration or deliberate upgrade is needed for any production change.
 
-Private build/candidate only. Synthetic/native subprocess fixtures, generated Perl/JS syntax and optimized tests cover limits, stale/error behavior and no writes. Real large production inventory and legacy GUI were only observed via previous published read-only code; this new code has not been installed or executed on actual production nodes. Next: isolated actual PVE 9.3.1 acceptance of these exact bytes, page tokens, Sys.Audit ACL and monitor cache transition; independent source and final artifact review. Existing signed public releases unchanged; no new runtime authorization issued.
+Exact private R4 package fresh native-tested on a standalone isolated PVE 9.3.1 with one real synthetic ZFS scratch snapshot, actual monitor cadence and RESTHandler ACL, stale/malformed cache rejection and clean remove/purge. No HTTP exposure or active GUI registration was included. Private exact DEB evidence is distinct from final source-first rendered public artifact acceptance. No new code executed on a production node and no runtime authorization issued.
 
 R3 independent-review corrections: capacity view token also binds canonical sorted entire pool inventory (size, allocated/free, health, derived capacity/risk); a missing/duplicate referenced pool fails explicitly. This is a bounded current observation, not an atomic kernel transaction. Legacy MR GUI counts and initial-transfer button require not only current cadence but exact known report status, complete local/external inventories, fresh available non-overflow alarm data and no active collector alarm or ongoing observation. Actual JavaScript guard tested with negative fixtures; no legacy migration or activation.
 
@@ -15,4 +15,6 @@ R4 native R3 acceptance on fresh isolated Proxmox VE 9.3.1 found three defects:
 * Runtime MR status and activation now derive their version from the bounded root-owned installed BUILD.json; source tests derive the checkout version from DEBIAN/control. The inactive legacy module no longer displays the old 0.9.0-rc6 constant.
 * Supported API/monitor launchers disable Python bytecode before imports, to avoid package-tree residue and writes on GET. No automatic integration or scheduler activation is added.
 
-This is private and not yet native-accepted or published. Normal Manager CLI pagination is distinct from its deliberately inactive legacy REST array, which still fails closed at 10,000 rows. Published Manager/MR previews and production packages remain unchanged. No claim that normal package install activates a GUI or the updated legacy API.
+The exact private R4 artifact passed the limited native acceptance above; final rendered artifact acceptance is separate. Normal Manager CLI pagination is distinct from its deliberately inactive legacy REST array, which still fails closed at 10,000 rows. Published Manager/MR previews and production packages remain unchanged. No claim that normal package install activates a GUI or the updated legacy API.
+
+The read-only scale preview ships no new extension capability. Existing functional releases remain separate; no claim of general migration, cluster writes, remote transfer, pruning, automatic scheduling or full recovery.
