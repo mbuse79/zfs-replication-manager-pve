@@ -1,0 +1,9 @@
+[Unit]
+Description=ZFS RM local alarm observation (no replication)
+After=pve-cluster.service zfs.target
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/lib/pve-zfs-replication-manager/alarm_entry.py
+TimeoutStartSec=90
+UMask=0077
+Nice=10

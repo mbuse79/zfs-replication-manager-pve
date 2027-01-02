@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "jobs": [
+    {
+      "id": "production",
+      "name": "Produktion",
+      "engine": "bashclub-zsync",
+      "service": "example-zsync.service",
+      "max_age_seconds": 14400,
+      "disks": [
+        {
+          "guest": "VM 204 · Beispiel",
+          "source": "rpool/data/vm-204-disk-0",
+          "target": "backup/production/vm-204-disk-0",
+          "source_guid": null,
+          "target_guid": null
+        }
+      ]
+    }
+  ]
+}

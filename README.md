@@ -1,0 +1,7 @@
+# BuMaVory ZFS Replication Manager 0.9.2-rc6 – Proxmox Plugin Preview
+
+Deutsch: Replikationsübersicht, bestehende Aufträge und Sicherungsnachweise, lesende Kataloge und Updateanzeige. Diese Vorschau stellt nur verfügbare Bedienfunktionen dar. Nicht freigegebene Schreibaktionen werden nicht angeboten; Replikation, Snap-Prune, Restore-Apply und Guest-Set-Ausführung bleiben serverseitig gesperrt. Kein automatischer Start von Diensten. Das Paket ist eigenständig, unterstützt PVE 9.x und kann manuell integriert werden. Upgrade dieser Vorschau nur vom exakt unveränderten RC5-Paket; ältere Installationen zuerst auf RC5 bringen. Bestehende Daten und Berechtigungen bleiben erhalten. Die native Abnahme der verteilten Schreibpfade steht aus.
+
+English: replication inventory, existing jobs and checkpoint evidence, read-only catalogs and update display. This preview presents available controls only; unreleased write actions are omitted and replication, pruning, restore apply and guest-set execution remain blocked server-side. No automatic service activation. Independently installed on PVE 9.x, explicit manual integration. Upgrade from an exact, unchanged RC5 package only; older installations first migrate to RC5. Native acceptance of distributed mutation paths remains outstanding.
+
+Project idea and leadership Matthias Buse; AI-assisted development with OpenAI Codex and Tüftel. AGPL-3.0-only complete source; independent community project, not endorsed by Proxmox.

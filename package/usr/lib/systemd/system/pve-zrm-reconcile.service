@@ -1,0 +1,12 @@
+[Unit]
+Description=ZFS RM - sichere Selbstreparatur der GUI/API
+After=local-fs.target pvedaemon.service pveproxy.service
+ConditionPathExists=/var/lib/pve-zfs-replication-manager/integration.json
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+ExecStart=/usr/sbin/pve-zrm reconcile
+TimeoutStartSec=180
+Nice=10
