@@ -1,0 +1,7 @@
+#!/bin/sh
+if [ "${1-}" = relay-auth ]; then shift; exec /usr/bin/python3 -IB /usr/lib/pve-zfs-replication-manager/relay_auth_entry.py "$@"; fi
+if [ "${1-}" = relay-observe ]; then shift; exec /usr/bin/python3 -IB /usr/lib/pve-zfs-replication-manager/relay_observer.py "$@"; fi
+if [ "${1-}" = retention-contract ]; then shift; exec /usr/bin/python3 -IB /usr/lib/pve-zfs-replication-manager/retention_contract.py "$@"; fi
+if [ "${1-}" = suite-inventory ]; then shift; exec /usr/bin/python3 -IB /usr/lib/pve-zfs-replication-manager/suite_inventory.py "$@"; fi
+if [ "${1-}" = update ]; then shift; exec /usr/bin/python3 -IB /usr/lib/pve-zfs-replication-manager/mr_update.py "$@"; fi
+exec /usr/bin/python3 -I /usr/lib/pve-zfs-replication-manager/cli_entry.py "$@"

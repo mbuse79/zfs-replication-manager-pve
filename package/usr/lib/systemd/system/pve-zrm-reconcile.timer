@@ -1,0 +1,11 @@
+[Unit]
+Description=ZFS RM - Boot-/Fallback-Pruefung alle zwei Minuten
+
+[Timer]
+OnBootSec=90s
+OnUnitInactiveSec=2min
+AccuracySec=20s
+Unit=pve-zrm-reconcile.service
+
+[Install]
+WantedBy=timers.target

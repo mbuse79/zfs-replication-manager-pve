@@ -1,0 +1,9 @@
+[Unit]
+Description=ZFS RM local guest recovery point scheduler
+After=pve-cluster.service zfs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/lib/pve-zfs-replication-manager/guest_set_tick.py
+TimeoutStartSec=infinity
+UMask=0077

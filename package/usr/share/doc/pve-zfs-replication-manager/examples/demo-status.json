@@ -1,0 +1,222 @@
+{
+  "schema_version": 1,
+  "version": "0.2.0~preview1",
+  "observed_at": "2026-11-16T10:00:00+00:00",
+  "mode": "observe",
+  "status": "WARNING",
+  "jobs": [
+    {
+      "id": "job-0",
+      "name": "Produktion",
+      "engine": "bashclub-zsync",
+      "mode": "observe",
+      "status": "UNKNOWN",
+      "service": "example-0.service",
+      "checkpoint": 1794822600,
+      "disks": 1,
+      "source": "rpool/data/vm-204-disk-0",
+      "target": "backup/produktion/vm-204-disk-0"
+    },
+    {
+      "id": "job-1",
+      "name": "Infrastruktur",
+      "engine": "bashclub-zsync",
+      "mode": "observe",
+      "status": "WARNING",
+      "service": "example-1.service",
+      "checkpoint": 1794803200,
+      "disks": 1,
+      "source": "rpool/data/subvol-701-disk-0",
+      "target": "backup/infra/subvol-701-disk-0"
+    },
+    {
+      "id": "job-2",
+      "name": "Testsysteme",
+      "engine": "bashclub-zsync",
+      "mode": "observe",
+      "status": "UNKNOWN",
+      "service": "example-2.service",
+      "checkpoint": 1794822000,
+      "disks": 1,
+      "source": "rpool/data/vm-305-disk-0",
+      "target": "backup/test/vm-305-disk-0"
+    }
+  ],
+  "disks": [
+    {
+      "job": "job-0",
+      "guest": "VM 204 · fileserver",
+      "source": "rpool/data/vm-204-disk-0",
+      "target": "backup/produktion/vm-204-disk-0",
+      "status": "OK",
+      "checkpoint": {
+        "name": "hourly-example",
+        "guid": "100",
+        "creation": 1794822600
+      },
+      "identity_verified": true
+    },
+    {
+      "job": "job-1",
+      "guest": "LXC 701 · services",
+      "source": "rpool/data/subvol-701-disk-0",
+      "target": "backup/infra/subvol-701-disk-0",
+      "status": "WARNING",
+      "checkpoint": {
+        "name": "hourly-example",
+        "guid": "101",
+        "creation": 1794803200
+      },
+      "identity_verified": true
+    },
+    {
+      "job": "job-2",
+      "guest": "VM 305 · test",
+      "source": "rpool/data/vm-305-disk-0",
+      "target": "backup/test/vm-305-disk-0",
+      "status": "OK",
+      "checkpoint": {
+        "name": "hourly-example",
+        "guid": "102",
+        "creation": 1794822000
+      },
+      "identity_verified": true
+    }
+  ],
+  "events": [
+    {
+      "id": "run-unverified:job-0",
+      "kind": "run-unverified",
+      "entity": "job-0",
+      "severity": "UNKNOWN",
+      "detail": "Bestätigter Engine-Lauf und Zeitplan noch nicht verifiziert"
+    },
+    {
+      "id": "run-unverified:job-1",
+      "kind": "run-unverified",
+      "entity": "job-1",
+      "severity": "UNKNOWN",
+      "detail": "Bestätigter Engine-Lauf und Zeitplan noch nicht verifiziert"
+    },
+    {
+      "id": "checkpoint-age:job-1/0",
+      "kind": "checkpoint-age",
+      "entity": "job-1/0",
+      "severity": "WARNING",
+      "detail": "Gemeinsamer Snapshot älter als die konfigurierte Altersgrenze; Engine-Läufe separat prüfen"
+    },
+    {
+      "id": "run-unverified:job-2",
+      "kind": "run-unverified",
+      "entity": "job-2",
+      "severity": "UNKNOWN",
+      "detail": "Bestätigter Engine-Lauf und Zeitplan noch nicht verifiziert"
+    }
+  ],
+  "pools": [
+    {
+      "name": "repltest",
+      "size": 21474836480,
+      "allocated": 1048576,
+      "free": 20401094656,
+      "capacity_percent": 0.1,
+      "health": "ONLINE"
+    }
+  ],
+  "targets": [
+    {
+      "name": "backup/infra/subvol-701-disk-0",
+      "guid": "21",
+      "used": 171798691840,
+      "available": 450971566080,
+      "quota": 999653638144,
+      "reservation": 0,
+      "resume": false
+    },
+    {
+      "name": "backup/produktion/vm-204-disk-0",
+      "guid": "20",
+      "used": 161061273600,
+      "available": 450971566080,
+      "quota": 999653638144,
+      "reservation": 0,
+      "resume": false
+    },
+    {
+      "name": "backup/test/vm-305-disk-0",
+      "guid": "22",
+      "used": 182536110080,
+      "available": 450971566080,
+      "quota": 999653638144,
+      "reservation": 0,
+      "resume": false
+    }
+  ],
+  "summary": {
+    "jobs": 3,
+    "guests": 3,
+    "disks": 3,
+    "warnings": 4,
+    "used": 515396075520
+  },
+  "capabilities": {
+    "discovery": "PARTIAL",
+    "manage_jobs": "UNSUPPORTED",
+    "restore": "UNSUPPORTED",
+    "guest_config_backup": "UNSUPPORTED",
+    "engine_install": "UNSUPPORTED",
+    "alert_ack": "UNSUPPORTED"
+  },
+  "engines": [
+    {
+      "engine": "bashclub-zsync",
+      "path": "/opt/bashclub-zsync/bashclub-zsync",
+      "version": null,
+      "trust": "UNKNOWN",
+      "mode": "observe"
+    }
+  ],
+  "configuration_present": true,
+  "guests": [
+    {
+      "id": "lxc/900",
+      "kind": "lxc",
+      "vmid": 900,
+      "name": "test",
+      "arch": "amd64",
+      "state": "running",
+      "eligible": true,
+      "issues": [],
+      "fingerprint": "demo-only",
+      "disks": [
+        {
+          "drive": "rootfs",
+          "dataset": "rpool/data/subvol-900-disk-0",
+          "guid": "900123",
+          "used": 536870912,
+          "supported": true,
+          "reason": null
+        }
+      ]
+    }
+  ],
+  "pool_roots": [
+    {
+      "name": "repltest",
+      "available": 19327352832
+    }
+  ],
+  "dataset_names": [
+    "rpool/data/subvol-900-disk-0",
+    "repltest"
+  ],
+  "inventory_summary": {
+    "guests": 1,
+    "eligible_guests": 1
+  },
+  "setup": {
+    "mode": "preview",
+    "apply": "UNSUPPORTED",
+    "engine_install": "UNSUPPORTED"
+  }
+}
